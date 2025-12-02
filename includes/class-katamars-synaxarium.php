@@ -49,6 +49,8 @@ class Katamars_Synaxarium {
         $arstay = ''; 
         $text_ar_1 = ''; $text_ar_2 = ''; $text_ar_3 = ''; $text_ar_4 = ''; $text_ar_5 = '';
         $text_en_1 = ''; $text_en_2 = ''; $text_en_3 = ''; $text_en_4 = ''; $text_en_5 = '';
+        // Generic variables used in some files
+        $text_1 = ''; $text_2 = ''; $text_3 = ''; $text_3m = ''; $text_4 = ''; $text_5 = '';
         $ar_text = ''; // Fix for undefined variable warning
 
         // Define _ALONE constant to bypass "Restricted access" check in data files

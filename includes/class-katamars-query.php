@@ -345,18 +345,31 @@ class Katamars_Query {
      * @param string $lang Language.
      * @return string Reading text.
      */
-    private function get_reading_text( $reference, $lang ) {
+    public function get_reading_text( $reference, $lang ) {
         global $wpdb;
+
+        if ( ! isset( $wpdb ) ) {
+            error_log( 'Katamars Error: $wpdb is not set in get_reading_text' );
+            return 'Error: Database connection missing';
+        }
+
+        // Handle Compound References (e.g., "Book 1:1-5*@+Book 2:1-3")
+        if ( preg_match( '/[\*@\+]+/', $reference ) ) {
+            $sub_refs = preg_split( '/[\*@\+]+/', $reference );
+            $full_text = '';
+            foreach ( $sub_refs as $sub_ref ) {
+                $sub_ref = trim( $sub_ref );
+                if ( ! empty( $sub_ref ) ) {
+                    $full_text .= $this->get_reading_text( $sub_ref, $lang ) . ' ';
+                }
+            }
+            return trim( $full_text );
+        }
 
         $table = $wpdb->prefix . ( $lang === 'ar' ? 'katamars_bible_ar' : 'katamars_bible_en' );
         
         // Parse reference (Book Chapter:Verse-Verse)
-        // This is a simplified parser. Real implementation needs to be more robust.
         // Example: "Psalms 1:1-5" or "John 1:1"
-        
-        // Split Book and Reference
-        // Assuming format "Book Chapter:Verses"
-        // We need to handle spaces in book names (e.g., "1 John")
         
         $parts = explode( ' ', $reference );
         $ref_part = array_pop( $parts ); // Last part is usually Chapter:Verses
@@ -366,6 +379,21 @@ class Katamars_Query {
         $chapter_verse = explode( ':', $ref_part );
         $chapter = isset( $chapter_verse[0] ) ? intval( $chapter_verse[0] ) : 0;
         $verses = isset( $chapter_verse[1] ) ? $chapter_verse[1] : '';
+        
+        // Handle Commas (e.g., "10,14,15" or "1-2,5")
+        if ( strpos( $verses, ',' ) !== false ) {
+            $v_segments = explode( ',', $verses );
+            $full_text = '';
+            foreach ( $v_segments as $segment ) {
+                $segment = trim( $segment );
+                if ( empty( $segment ) ) continue;
+                
+                // Reconstruct reference for this segment
+                $segment_ref = "$book_name $chapter:$segment";
+                $full_text .= $this->get_reading_text( $segment_ref, $lang ) . ' ';
+            }
+            return trim( $full_text );
+        }
         
         // Handle Verse Range (Start-End)
         $verse_start = 0;
@@ -380,63 +408,39 @@ class Katamars_Query {
             $verse_end = $verse_start;
         }
 
-        // Query the database
-        // Note: Book names in DB might differ slightly from reference.
-        // We might need a mapping function. For now, try direct match.
-        
-        // Mapping for common differences if needed
-        $book_map = array(
-            'Psalms' => 19, // Example ID mapping if needed, but we use names here?
-            // Actually, the provided schema uses Book ID or Name?
-            // Let's assume we query by Book Name for now, or we need a Book ID lookup.
-            // Looking at the original script would help here.
-            // Original script uses `bible_ar` table with `Book`, `Chapter`, `Verse`, `Text`.
-        );
-        
-        // Construct query
-        // We need to fetch verses between start and end
+        // Query the database using Book_Name
         $query = $wpdb->prepare(
-            "SELECT Text FROM $table WHERE Book = (SELECT id FROM " . $wpdb->prefix . "katamars_books WHERE name = %s LIMIT 1) AND Chapter = %d AND Verse >= %d AND Verse <= %d ORDER BY Verse ASC",
+            "SELECT Verse, Text FROM $table WHERE Book_Name = %s AND Chapter = %d AND Verse >= %d AND Verse <= %d ORDER BY Verse ASC",
             $book_name,
             $chapter,
             $verse_start,
             $verse_end
         );
         
-        // Wait, we don't have a books table in the migration list?
-        // The user mentioned `bible_ar` and `bible_en`. Let's check their structure.
-        // Assuming `bible_ar` has `Book` (int), `Chapter` (int), `Verse` (int), `Text` (text).
-        // And we need a way to map Book Name to Book ID.
-        // If we don't have a books table, maybe `Book` column is a string?
-        // Let's try querying with Book as string first.
-        
-        $query = $wpdb->prepare(
-            "SELECT Text FROM $table WHERE Book = %s AND Chapter = %d AND Verse >= %d AND Verse <= %d ORDER BY Verse ASC",
-            $book_name, // Try book name directly
-            $chapter,
-            $verse_start,
-            $verse_end
-        );
-        
-        // If Book is an ID, we are in trouble without a mapping.
-        // Let's assume for now it works or we'll fix it later.
-        // Actually, looking at the previous `get_reading_text` implementation (which I didn't see fully),
-        // it likely handled this.
-        // Let's use a simpler query for now to just get text if possible.
-        
-        // REVISION: The `get_reading_text` was not fully visible in previous turns.
-        // I will implement a basic version. If it fails, we will see empty text.
-        
-        // Let's try to fetch all verses and join them.
-        $results = $wpdb->get_col( $query );
+        $results = $wpdb->get_results( $query, ARRAY_A );
         
         if ( ! $results ) {
-            // Try mapping book name to ID if needed (Manual mapping based on standard Coptic Bible IDs)
-            // This is a placeholder.
+            // Log error if no results found to help debugging
+            error_log( sprintf( 
+                'Katamars: No text found for reference "%s" (Book: "%s", Chapter: %d, Verses: %d-%d) in table %s', 
+                $reference, $book_name, $chapter, $verse_start, $verse_end, $table 
+            ) );
             return ''; 
         }
         
-        return implode( ' ', $results );
+        $formatted_text = '';
+        foreach ( $results as $row ) {
+            $verse_num = $row['Verse'];
+            $text = $row['Text'];
+            $formatted_text .= sprintf( 
+                '<span class="katamars-verse" data-verse="%d"><span class="verse-number">%d</span> %s</span> ', 
+                $verse_num, 
+                $verse_num, 
+                $text 
+            );
+        }
+        
+        return trim( $formatted_text );
     }
 
 }

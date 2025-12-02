@@ -36,24 +36,17 @@ class Katamars {
         $this->define_admin_hooks();
         $this->define_public_hooks();
     }
-
-    /**
-     * Load the required dependencies for this plugin.
-     */
     private function load_dependencies() {
         require_once KATAMARS_PLUGIN_DIR . 'includes/class-katamars-loader.php';
         require_once KATAMARS_PLUGIN_DIR . 'includes/class-katamars-date.php';
         require_once KATAMARS_PLUGIN_DIR . 'includes/class-katamars-query.php';
         require_once KATAMARS_PLUGIN_DIR . 'includes/class-katamars-synaxarium.php';
+        require_once KATAMARS_PLUGIN_DIR . 'includes/class-katamars-bible.php';
         require_once KATAMARS_PLUGIN_DIR . 'includes/class-katamars-shortcodes.php';
         require_once KATAMARS_PLUGIN_DIR . 'includes/class-katamars-admin.php';
 
         $this->loader = new Katamars_Loader();
     }
-
-    /**
-     * Register all of the hooks related to the admin area functionality.
-     */
     private function define_admin_hooks() {
         $plugin_admin = new Katamars_Admin( $this->get_plugin_name(), $this->get_version() );
         $this->loader->add_action( 'admin_menu', $plugin_admin, 'add_plugin_admin_menu' );
@@ -66,13 +59,10 @@ class Katamars {
     private function define_public_hooks() {
         $plugin_shortcodes = new Katamars_Shortcodes();
         $this->loader->add_action( 'init', $plugin_shortcodes, 'register_shortcodes' );
-        $this->loader->add_action( 'wp_enqueue_scripts', $plugin_shortcodes, 'enqueue_styles' );
 
         // SEO Hooks
         $this->loader->add_filter( 'query_vars', $plugin_shortcodes, 'add_query_vars' );
         $this->loader->add_action( 'init', $plugin_shortcodes, 'add_rewrite_rules' );
-        $this->loader->add_filter( 'pre_get_document_title', $plugin_shortcodes, 'dynamic_page_title', 999 );
-        $this->loader->add_filter( 'wp_title', $plugin_shortcodes, 'dynamic_page_title', 999 );
     }
 
     /**
